@@ -1,0 +1,25 @@
+{
+  "name": "pro-tandau",
+  "version": "1.0.0",
+  "description": "Pro Tandau: 9–11 сынып оқушыларына арналған профориентация платформасы",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning server/index.js",
+    "dev": "node --disable-warning=ExperimentalWarning --watch server/index.js",
+    "test": "node --disable-warning=ExperimentalWarning --test tests/*.test.js"
+  },
+  "author": "",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@fontsource/inter": "^5.3.1",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "helmet": "^9.0.0",
+    "pdfkit": "^0.21.0"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "private": true,
+  "main": "server/index.js"
+}

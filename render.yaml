@@ -1,0 +1,25 @@
+# Render Blueprint: https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: pro-tandau
+    runtime: docker
+    plan: starter          # тұрақты диск тек ақылы жоспарда жұмыс істейді
+    region: frankfurt
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "1"
+      - key: DB_PATH
+        value: /app/data/pro-tandau.db
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: ADMIN_PASSWORD
+        sync: false        # Render сұрайды, өзіңіз енгізесіз
+      - key: PURGE_INCOMPLETE_DAYS
+        value: "30"
+    disk:
+      name: pro-tandau-data
+      mountPath: /app/data
+      sizeGB: 1

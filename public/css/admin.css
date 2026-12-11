@@ -1,0 +1,36 @@
+.topbar-right { display: flex; align-items: center; gap: .5rem; }
+.admin-wrap { display: flex; flex-direction: column; gap: 1.25rem; }
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; }
+.stat { padding: 1.1rem 1.25rem; }
+.stat b { display: block; font-size: 1.8rem; font-weight: 800; }
+.stat span { color: var(--muted); font-size: .85rem; font-weight: 600; }
+.filters { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+.filters input, .filters select {
+  padding: .65rem .85rem; border: 1.5px solid var(--line); border-radius: 12px; font: inherit; font-size: .95rem; background: #fff; min-height: 44px;
+}
+.filters input { flex: 1 1 220px; }
+.filters .spacer { flex: 1; }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+th, td { text-align: left; padding: .7rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 700; white-space: nowrap; }
+tbody tr:hover { background: #fafbff; }
+.st { display: inline-block; border-radius: 999px; padding: .15rem .6rem; font-size: .75rem; font-weight: 700; white-space: nowrap; }
+.st-completed { background: var(--good-bg); color: var(--good); }
+.st-in_progress { background: var(--mid-bg); color: var(--mid); }
+.st-invalid { background: var(--bad-bg); color: var(--bad); }
+.row-actions { display: flex; gap: .35rem; white-space: nowrap; }
+.row-actions .btn { padding: .35rem .65rem; min-height: 34px; font-size: .85rem; }
+.btn-danger { background: var(--bad-bg); color: var(--bad); border-color: #fecaca; }
+.pager { display: flex; justify-content: space-between; align-items: center; margin-top: 1rem; gap: 1rem; }
+.login { max-width: 420px; margin: 3rem auto; }
+.login input { width: 100%; padding: .8rem 1rem; border: 1.5px solid var(--line); border-radius: 12px; font: inherit; margin: .5rem 0 1rem; }
+.empty { text-align: center; color: var(--muted); padding: 2rem; }
+.modal-bg { position: fixed; inset: 0; background: rgba(15, 23, 42, .45); display: grid; place-items: center; z-index: 60; padding: 1rem; }
+.modal { max-width: 420px; width: 100%; }
+.modal .btns { display: flex; gap: .5rem; justify-content: flex-end; margin-top: 1rem; }
+@media (max-width: 760px) {
+  .stats { grid-template-columns: 1fr 1fr; }
+  .hide-sm { display: none; }
+}
+.nowrap { white-space: nowrap; }
