@@ -5,7 +5,7 @@ services:
     name: pro-tandau
     runtime: node
     plan: free
-    region: frankfurt
+    region: virginia      # Neon дерекқоры us-east-1 аймағында
     buildCommand: npm ci --omit=dev
     startCommand: npm start
     healthCheckPath: /api/health

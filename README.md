@@ -56,7 +56,7 @@ TEST_DATABASE_URL=postgres://... npm test   # PostgreSQL-мен
 
 **1. Neon дерекқоры**
 
-1. https://neon.com сайтында тіркеліп, жаңа жоба жасаңыз (аймағы: Frankfurt).
+1. https://neon.com сайтында тіркеліп, жаңа жоба жасаңыз (Render-дегі аймақпен бірдей болғаны жақсы).
 2. Dashboard → Connect батырмасынан қосылым жолын көшіріңіз (`postgresql://...?sslmode=require`).
 
 **2. Render**
