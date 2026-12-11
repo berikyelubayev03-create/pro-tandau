@@ -4,17 +4,20 @@ import { createApp } from '../server/app.js';
 import { QUESTIONS } from '../shared/questions.js';
 
 let server;
+let app;
 let base;
 const ADMIN_PASSWORD = 'test-admin-password-123';
 
 before(async () => {
-  const app = createApp({
-    isProd: false, dbPath: ':memory:', sessionSecret: 'x'.repeat(40), adminPassword: ADMIN_PASSWORD, trustProxy: false,
+  // TEST_DATABASE_URL берілсе, тесттер PostgreSQL-мен өтеді
+  app = await createApp({
+    isProd: false, dbPath: ':memory:', databaseUrl: process.env.TEST_DATABASE_URL || '', sessionSecret: 'x'.repeat(40), adminPassword: ADMIN_PASSWORD, trustProxy: false,
   });
+  if (process.env.TEST_DATABASE_URL) await app.locals.store.purge('9999');
   await new Promise((resolve) => { server = app.listen(0, resolve); });
   base = `http://127.0.0.1:${server.address().port}`;
 });
-after(() => server.close());
+after(async () => { server.close(); await app.locals.store.close(); });
 
 const json = (method, url, body, headers = {}) => fetch(base + url, {
   method,

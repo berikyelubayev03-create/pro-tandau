@@ -1,25 +1,26 @@
-# Render Blueprint: https://render.com/docs/blueprint-spec
+# Render Blueprint (тегін жоспар): https://render.com/docs/blueprint-spec
+# Деректер тегін Neon PostgreSQL-де сақталады (DATABASE_URL).
 services:
   - type: web
     name: pro-tandau
-    runtime: docker
-    plan: starter          # тұрақты диск тек ақылы жоспарда жұмыс істейді
+    runtime: node
+    plan: free
     region: frankfurt
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
     healthCheckPath: /api/health
     envVars:
+      - key: NODE_VERSION
+        value: "22"
       - key: NODE_ENV
         value: production
       - key: TRUST_PROXY
         value: "1"
-      - key: DB_PATH
-        value: /app/data/pro-tandau.db
       - key: SESSION_SECRET
         generateValue: true
+      - key: DATABASE_URL
+        sync: false        # Neon-нан көшірілген қосылым жолы
       - key: ADMIN_PASSWORD
-        sync: false        # Render сұрайды, өзіңіз енгізесіз
+        sync: false        # әкімші құпиясөзі
       - key: PURGE_INCOMPLETE_DAYS
         value: "30"
-    disk:
-      name: pro-tandau-data
-      mountPath: /app/data
-      sizeGB: 1

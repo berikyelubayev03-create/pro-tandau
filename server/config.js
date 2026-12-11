@@ -33,6 +33,8 @@ export const config = {
   isProd,
   port: Number(env.PORT) || 3000,
   host: env.HOST || '0.0.0.0',
+  // PostgreSQL қосылым жолы (мысалы, Neon). Бос болса, SQLite файлы қолданылады.
+  databaseUrl: env.DATABASE_URL || '',
   dbPath: env.DB_PATH || path.join(ROOT, 'data', 'pro-tandau.db'),
   sessionSecret,
   adminPassword,

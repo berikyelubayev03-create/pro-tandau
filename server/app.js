@@ -4,7 +4,7 @@ import express from 'express';
 import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
 import { ROOT } from './config.js';
-import { openDb, parseRow } from './db.js';
+import { openStore } from './db.js';
 import { createAuth, checkPassword } from './auth.js';
 import { renderReportPdf } from './pdf.js';
 import { toCsv } from './csv.js';
@@ -51,8 +51,9 @@ function publicSession(row) {
   };
 }
 
-export function createApp(config) {
-  const { db, stmt } = openDb(config.dbPath);
+export async function createApp(config) {
+  const store = await openStore({ databaseUrl: config.databaseUrl, dbPath: config.dbPath });
+  // async қателерін Express 5 өзі ұстайды
   const auth = createAuth({ secret: config.sessionSecret, secure: config.isProd });
   const app = express();
 
@@ -95,10 +96,10 @@ export function createApp(config) {
   });
 
   // ---------- Оқушы API
-  function loadSession(req, res, next) {
+  async function loadSession(req, res, next) {
     const { token } = req.params;
     if (!TOKEN_RE.test(token)) return res.status(404).json({ error: 'not_found' });
-    const row = parseRow(stmt.byToken.get(token));
+    const row = await store.byToken(token);
     if (!row) return res.status(404).json({ error: 'not_found' });
     req.session = row;
     next();
@@ -106,7 +107,7 @@ export function createApp(config) {
 
   app.get('/api/health', (req, res) => res.json({ ok: true }));
 
-  app.post('/api/sessions', createLimiter, (req, res) => {
+  app.post('/api/sessions', createLimiter, async (req, res) => {
     const name = cleanText(req.body?.name, 80);
     const grade = Number(req.body?.grade);
     const school = cleanText(req.body?.school, 120);
@@ -117,8 +118,9 @@ export function createApp(config) {
 
     const token = crypto.randomBytes(24).toString('base64url');
     const order = makeQuestionOrder();
-    stmt.insert.run(token, name, grade, school, lang, new Date().toISOString(), JSON.stringify(order));
-    const row = parseRow(stmt.byToken.get(token));
+    const row = await store.insert({
+      token, name, grade, school, lang, consentAt: new Date().toISOString(), order,
+    });
     res.status(201).json({ token, session: publicSession(row) });
   });
 
@@ -126,24 +128,25 @@ export function createApp(config) {
     res.json({ session: publicSession(req.session) });
   });
 
-  app.put('/api/sessions/:token/answers', loadSession, (req, res) => {
+  app.put('/api/sessions/:token/answers', loadSession, async (req, res) => {
     const s = req.session;
     if (s.status !== 'in_progress') return res.status(409).json({ error: 'already_submitted' });
     const incoming = req.body?.answers;
     if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) return res.status(400).json({ error: 'invalid_answers' });
     const entries = Object.entries(incoming);
     if (entries.length === 0 || entries.length > QUESTIONS.length) return res.status(400).json({ error: 'invalid_answers' });
-    const answers = { ...s.answers };
+    const patch = {};
     for (const [k, v] of entries) {
       const id = Number(k);
       if (!QUESTION_IDS.has(id) || !isValidRating(v)) return res.status(400).json({ error: 'invalid_answers', question: k });
-      answers[id] = v;
+      patch[id] = v;
     }
-    stmt.saveAnswers.run(JSON.stringify(answers), langOf(req.body?.lang ?? s.lang), s.id);
-    res.json({ saved: entries.length, answered: Object.keys(answers).length });
+    const changed = await store.saveAnswers(s.id, patch, langOf(req.body?.lang ?? s.lang));
+    if (!changed) return res.status(409).json({ error: 'already_submitted' });
+    res.json({ saved: entries.length, answered: Object.keys({ ...s.answers, ...patch }).length });
   });
 
-  app.put('/api/sessions/:token/top-values', loadSession, (req, res) => {
+  app.put('/api/sessions/:token/top-values', loadSession, async (req, res) => {
     const s = req.session;
     if (s.status !== 'in_progress') return res.status(409).json({ error: 'already_submitted' });
     const values = req.body?.values;
@@ -151,11 +154,11 @@ export function createApp(config) {
       || !values.every((v) => VALUE_ORDER.includes(v))) {
       return res.status(400).json({ error: 'invalid_values' });
     }
-    stmt.saveTopValues.run(JSON.stringify(values), s.id);
+    await store.saveTopValues(s.id, values);
     res.json({ saved: true });
   });
 
-  app.post('/api/sessions/:token/submit', loadSession, (req, res) => {
+  app.post('/api/sessions/:token/submit', loadSession, async (req, res) => {
     const s = req.session;
     if (s.status !== 'in_progress') {
       return res.json({ status: s.status });
@@ -164,7 +167,7 @@ export function createApp(config) {
     if (missing.length) return res.status(400).json({ error: 'incomplete', missing });
     if (!validateTopValues(s.top_values)) return res.status(400).json({ error: 'values_required' });
     const result = computeResult(s.answers, s.top_values);
-    stmt.complete.run(result.status, JSON.stringify(result), langOf(req.body?.lang ?? s.lang), s.id);
+    await store.complete(s.id, result.status, result, langOf(req.body?.lang ?? s.lang));
     res.json({ status: result.status });
   });
 
@@ -184,11 +187,11 @@ export function createApp(config) {
     renderReportPdf(s, lang, res);
   });
 
-  app.post('/api/sessions/:token/feedback', loadSession, (req, res) => {
+  app.post('/api/sessions/:token/feedback', loadSession, async (req, res) => {
     const rating = Number(req.body?.rating);
     if (!Number.isInteger(rating) || rating < 1 || rating > 5) return res.status(400).json({ error: 'invalid_rating' });
     if (req.session.status !== 'completed') return res.status(409).json({ error: 'not_completed' });
-    stmt.feedback.run(rating, req.session.id);
+    await store.feedback(req.session.id, rating);
     res.json({ saved: true });
   });
 
@@ -229,46 +232,34 @@ export function createApp(config) {
       : [],
   });
 
-  function querySessions(q) {
-    const where = [];
-    const params = [];
-    if (['in_progress', 'completed', 'invalid'].includes(q.status)) { where.push('status = ?'); params.push(q.status); }
-    if (['9', '10', '11'].includes(String(q.grade))) { where.push('grade = ?'); params.push(Number(q.grade)); }
-    const search = cleanText(q.q, 80);
-    if (search) { where.push('(name LIKE ? ESCAPE \'\\\' OR school LIKE ? ESCAPE \'\\\')'); const like = `%${search.replace(/[\\%_]/g, (m) => `\\${m}`)}%`; params.push(like, like); }
-    return { sql: where.length ? `WHERE ${where.join(' AND ')}` : '', params };
-  }
+  const filtersOf = (q) => ({ status: q.status, grade: q.grade, search: cleanText(q.q, 80) });
 
-  admin.get('/sessions', (req, res) => {
-    const { sql, params } = querySessions(req.query);
+  admin.get('/sessions', async (req, res) => {
     const page = Math.max(1, Math.min(10000, Number(req.query.page) || 1));
     const size = 50;
-    const total = db.prepare(`SELECT COUNT(*) AS n FROM sessions ${sql}`).get(...params).n;
-    const rows = db.prepare(`SELECT * FROM sessions ${sql} ORDER BY id DESC LIMIT ? OFFSET ?`).all(...params, size, (page - 1) * size);
-    res.json({ total, page, pageSize: size, items: rows.map((r) => summaryOf(parseRow(r))) });
+    const { total, rows } = await store.list(filtersOf(req.query), size, (page - 1) * size);
+    res.json({ total, page, pageSize: size, items: rows.map(summaryOf) });
   });
 
-  admin.get('/stats', (req, res) => {
-    const counts = Object.fromEntries(stmt.stats.all().map((r) => [r.status, r.n]));
-    const fb = stmt.avgFeedback.get();
-    res.json({ counts, feedback: { avg: fb.avg ? Math.round(fb.avg * 10) / 10 : null, n: fb.n } });
+  admin.get('/stats', async (req, res) => {
+    const st = await store.stats();
+    res.json({ counts: st.counts, feedback: { avg: st.avgFeedback === null ? null : Math.round(st.avgFeedback * 10) / 10, n: st.feedbackCount } });
   });
 
-  admin.get('/sessions/:id', (req, res) => {
-    const row = parseRow(stmt.byId.get(Number(req.params.id) || 0));
+  admin.get('/sessions/:id', async (req, res) => {
+    const row = await store.byId(Number(req.params.id) || 0);
     if (!row) return res.status(404).json({ error: 'not_found' });
     res.json({ ...summaryOf(row), token: row.token, result: row.result, topValues: row.top_values });
   });
 
-  admin.delete('/sessions/:id', (req, res) => {
-    const info = stmt.delete.run(Number(req.params.id) || 0);
-    if (!info.changes) return res.status(404).json({ error: 'not_found' });
+  admin.delete('/sessions/:id', async (req, res) => {
+    const changes = await store.delete(Number(req.params.id) || 0);
+    if (!changes) return res.status(404).json({ error: 'not_found' });
     res.json({ deleted: true });
   });
 
-  admin.get('/export.csv', (req, res) => {
-    const { sql, params } = querySessions(req.query);
-    const rows = db.prepare(`SELECT * FROM sessions ${sql} ORDER BY id`).all(...params).map(parseRow);
+  admin.get('/export.csv', async (req, res) => {
+    const rows = await store.all(filtersOf(req.query));
     const csv = toCsv(rows, langOf(req.query.lang));
     const stamp = new Date().toISOString().slice(0, 10);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
@@ -296,7 +287,6 @@ export function createApp(config) {
     res.status(500).json({ error: 'server_error' });
   });
 
-  app.locals.stmt = stmt;
-  app.locals.db = db;
+  app.locals.store = store;
   return app;
 }

@@ -1,14 +1,23 @@
 import { config } from './config.js';
 import { createApp } from './app.js';
 
-const app = createApp(config);
+const app = await createApp(config);
+const { store } = app.locals;
+console.log(`[db] ${store.kind === 'postgres' ? 'PostgreSQL' : `SQLite (${config.dbPath})`}`);
+if (config.isProd && store.kind === 'sqlite' && process.env.RENDER) {
+  console.warn('[db] ЕСКЕРТУ: Render Free-де файл жүйесі уақытша. DATABASE_URL (Neon) орнатыңыз, әйтпесе деректер жоғалады.');
+}
 
 // Ескі аяқталмаған тесттерді тазалау (жеке деректерді қажетсіз сақтамау үшін)
-function purge() {
+async function purge() {
   if (!config.purgeIncompleteDays) return;
   const cutoff = new Date(Date.now() - config.purgeIncompleteDays * 86400000).toISOString();
-  const { changes } = app.locals.stmt.purge.run(cutoff);
-  if (changes) console.log(`[purge] ${changes} аяқталмаған тест өшірілді`);
+  try {
+    const changes = await store.purge(cutoff);
+    if (changes) console.log(`[purge] ${changes} аяқталмаған тест өшірілді`);
+  } catch (e) {
+    console.error('[purge]', e.message);
+  }
 }
 purge();
 setInterval(purge, 6 * 60 * 60 * 1000).unref();
@@ -19,8 +28,8 @@ const server = app.listen(config.port, config.host, () => {
 });
 
 function shutdown() {
-  server.close(() => {
-    app.locals.db.close();
+  server.close(async () => {
+    await store.close();
     process.exit(0);
   });
   setTimeout(() => process.exit(0), 5000).unref();

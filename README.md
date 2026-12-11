@@ -44,36 +44,42 @@
 npm ci
 cp .env.example .env      # SESSION_SECRET және ADMIN_PASSWORD толтырыңыз
 npm start                 # http://localhost:3000
-npm test                  # 17 тест
+npm test                  # 17 тест (SQLite)
+TEST_DATABASE_URL=postgres://... npm test   # PostgreSQL-мен
 ```
 
 Әзірлеу режимінде (`NODE_ENV` орнатылмаған) `.env` міндетті емес.
 
-## Интернетке жариялау
+## Интернетке тегін жариялау (Render Free + Neon Free)
 
-### Docker (кез келген VPS: PS Cloud, Hoster.kz, DigitalOcean т.б.)
+Екеуі де тегін, банк картасы талап етілмейді. Деректер Neon PostgreSQL-де сақталады (1 ГБ, мыңдаған оқушыға жетеді).
+
+**1. Neon дерекқоры**
+
+1. https://neon.com сайтында тіркеліп, жаңа жоба жасаңыз (аймағы: Frankfurt).
+2. Dashboard → Connect батырмасынан қосылым жолын көшіріңіз (`postgresql://...?sslmode=require`).
+
+**2. Render**
+
+1. Кодты GitHub-қа жүктеңіз (жеке репозиторий болады).
+2. https://render.com → New → Blueprint → репозиторийді таңдаңыз. Render `render.yaml` файлын өзі оқиды.
+3. Сұралған екі мәнді енгізіңіз: `DATABASE_URL` (Neon жолы) және `ADMIN_PASSWORD` (кемінде 10 таңба).
+4. Deploy. Бірнеше минуттан кейін сайт `https://pro-tandau-xxxx.onrender.com` мекенжайында ашылады. HTTPS автоматты.
+
+**Тегін жоспардың шектеулері**
+
+- 15 минут ешкім кірмесе, сайт «ұйықтайды», келесі кіргенде шамамен 1 минутта оянады. Сабақ алдында сайтты бір рет ашып қойыңыз. Үнемі ояу тұруы үшін UptimeRobot сияқты тегін сервисті `/api/health` мекенжайын 10 минут сайын тексеретін етіп баптауға болады (айына 750 тегін сағат бір сайтқа жетеді).
+- Neon да 5 минут тыныштықтан кейін ұйықтайды, бірінші сұрау 1–2 секунд кешігуі мүмкін.
+- Өз доменіңізді (мысалы, protandau.kz) Render-дің Settings → Custom Domains бөлімінде тегін қосуға болады.
+
+### Өз серверіңізде (Docker)
 
 ```bash
 cp .env.example .env      # мәндерді толтырыңыз
 docker compose up -d --build
 ```
 
-Дерекқор `pro-tandau-data` томында сақталады. Алдына HTTPS беретін Nginx немесе Caddy қойыңыз, мысалы Caddy:
-
-```
-protandau.kz {
-    reverse_proxy localhost:3000
-}
-```
-
-### Render / Railway
-
-1. Жобаны GitHub-қа жүктеңіз.
-2. Жаңа Web Service жасап, Dockerfile арқылы құрастыруды таңдаңыз.
-3. Айнымалыларды қосыңыз: `NODE_ENV=production`, `SESSION_SECRET`, `ADMIN_PASSWORD`, `TRUST_PROXY=1`.
-4. Дерекқор жоғалмауы үшін `/app/data` жолына тұрақты диск (persistent disk / volume) қосыңыз.
-
-Маңызды: өндірісте сайт тек HTTPS арқылы ашылуы керек (әкімші cookie-і тек HTTPS-те жұмыс істейді).
+Алдына HTTPS беретін Caddy немесе Nginx қойыңыз. Өндірісте сайт тек HTTPS арқылы ашылуы керек (әкімші cookie-і тек HTTPS-те жұмыс істейді).
 
 ## Қауіпсіздік
 
@@ -87,11 +93,8 @@ protandau.kz {
 
 ## Резервтік көшірме
 
-Дерекқор — бір SQLite файлы (`DB_PATH`). Көшірмені күн сайын жасау ұсынылады:
-
-```bash
-sqlite3 /app/data/pro-tandau.db ".backup '/backups/pro-tandau-$(date +%F).db'"
-```
+- Neon: Excel (CSV) экспортты әкімші панелінен жүйелі түрде жүктеп алыңыз немесе `pg_dump "$DATABASE_URL" > backup.sql`.
+- SQLite: `sqlite3 data/pro-tandau.db ".backup 'backup.db'"`.
 
 ## Ескерту
 
