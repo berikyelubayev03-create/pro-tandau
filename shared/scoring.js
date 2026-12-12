@@ -111,11 +111,21 @@ export function computeResult(answers, topValues) {
       risks.push({ type: 'valueConflict', keys: conflicts });
     }
 
+    const valueFit = topValues.filter((v) => s.valuesFit.includes(v));
+    // Пайыз бен қызығушылық тең болғанда қолданылатын қосымша көрсеткіштер (мысалы, IT мен Агро бірдей тип пен қабілетке сүйенеді):
+    // таңдалған құндылықтардың сәйкестігі, содан кейін қажетті жұмыс стилі.
+    const valueScore = valueFit.length - conflicts.length;
+    const styleScore = s.styles.reduce((acc, st) => acc + styles[st], 0) / s.styles.length;
+
     return {
       id: s.id, index, interest, ability, exact, percent, level: matchLevel(percent), risks,
-      valueFit: topValues.filter((v) => s.valuesFit.includes(v)),
+      valueFit, valueScore, styleScore,
     };
-  }).sort((a, b) => b.exact - a.exact || b.interest - a.interest || a.index - b.index);
+  }).sort((a, b) => b.exact - a.exact
+    || b.interest - a.interest
+    || b.valueScore - a.valueScore
+    || b.styleScore - a.styleScore
+    || a.index - b.index);
 
   const topSectors = sectors.slice(0, 3).map((s) => s.id);
 

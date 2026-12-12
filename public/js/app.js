@@ -247,6 +247,8 @@ async function viewTest() {
 
   const onKey = (ev) => {
     if (ev.target.closest('input, textarea')) return;
+    // Блок кіріспесі көрсетіліп тұрғанда пернелер келесі (әлі көрінбеген) сұраққа жауап бермеуі керек
+    if (app.querySelector('.block-intro')) return;
     if (['1', '2', '3', '4'].includes(ev.key)) answer(Number(ev.key));
     else if (ev.key === 'ArrowLeft') move(-1);
     else if (ev.key === 'ArrowRight' && state.session.answers[order[state.index]]) move(1);
@@ -533,7 +535,7 @@ async function viewResult(token) {
     h('h2', {}, T.indicators),
     h('div', { class: 'grid-3' },
       h('div', { class: 'card' }, h('h3', {}, T.interests), barList(TYPE_ORDER, TYPES, result.types, 24, result.typeLevels, (k) => `${k} · ${TYPES[k][L]}`)),
-      h('div', { class: 'card' }, h('h3', {}, T.abilities), barList(ABILITY_ORDER, ABILITIES, result.abilities, 12, result.abilityLevels)),
+      h('div', { class: 'card' }, h('h3', {}, T.abilities), barList(ABILITY_ORDER, ABILITIES, result.abilities, 12, result.abilityLevels), h('p', { class: 'muted small card-note' }, T.abilitiesNote)),
       h('div', { class: 'card' }, h('h3', {}, T.styles), barList(STYLE_ORDER, STYLES, result.styles, 12, result.styleLevels))));
 
   const sw = h('section', { class: 'grid-2 section' },
