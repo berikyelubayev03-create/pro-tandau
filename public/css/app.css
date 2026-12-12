@@ -321,3 +321,4 @@ dd { margin: .15rem 0 0; font-size: .94rem; color: var(--ink-2); }
   .bar-fill, .tone-good, .tone-mid, .tone-bad, .prof-rank, .step-num { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   details.all-sectors { display: none; }
 }
+.card-note { margin: 14px 0 0; line-height: 1.45; }

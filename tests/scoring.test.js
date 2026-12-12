@@ -124,7 +124,7 @@ test('ability gap risk: interest avg ≥ 19 and any key ability ≤ 6', () => {
   assert.ok(!cr.risks.some((x) => x.type === 'valueConflict'));
 });
 
-test('ties: Holland code uses R-I-A-S-E-C order, sectors use interest then file order', () => {
+test('ties: Holland code uses R-I-A-S-E-C order, sectors use interest, values, styles, then file order', () => {
   const a = answersFor({
     '1:R': 15, '1:I': 15, '1:A': 15, '1:S': 15, '1:E': 15, '1:C': 15, '2:logic': 7,
   });
@@ -132,7 +132,10 @@ test('ties: Holland code uses R-I-A-S-E-C order, sectors use interest then file 
   assert.deepEqual(r.hollandCode, ['R', 'I', 'A']);
   for (let i = 1; i < r.sectors.length; i++) {
     const p = r.sectors[i - 1]; const c = r.sectors[i];
-    assert.ok(p.exact > c.exact || (p.exact === c.exact && (p.interest > c.interest || (p.interest === c.interest && p.index < c.index))));
+    const key = (x) => [x.exact, x.interest, x.valueScore, x.styleScore, -x.index];
+    const kp = key(p); const kc = key(c);
+    const j = kp.findIndex((v, n) => v !== kc[n]);
+    assert.ok(j !== -1 && kp[j] > kc[j], `${p.id} before ${c.id}`);
   }
 });
 
@@ -149,4 +152,64 @@ test('report builds in both languages with all sections', () => {
     assert.ok(rep.disclaimer.length > 50);
     for (const p of rep.professions) assert.ok(p.desc && p.skills && p.future);
   }
+});
+
+test('numbers: "Толық сәйкес" on all three number questions gives Сандар = 12 (strong)', () => {
+  const answers = answersFor({});
+  for (const id of [40, 41, 42]) answers[id] = 4;
+  const r = computeResult(answers, ['income', 'stability', 'growth']);
+  assert.equal(r.status, 'completed');
+  assert.equal(r.abilities.numbers, 12);
+  assert.equal(r.abilityLevels.numbers, 'strong');
+  assert.ok(r.strengths.some((s) => s.key === 'numbers'));
+  // Тек 40–42 сұрақтары «Сандар» қабілетіне кіреді
+  assert.deepEqual(QUESTIONS.filter((q) => q.key === 'numbers').map((q) => q.id), [40, 41, 42]);
+});
+
+test('different profiles give different top sectors (not medicine for everyone)', () => {
+  const values = ['income', 'stability', 'growth'];
+  const profiles = {
+    it: [{ '1:I': 24, '1:R': 22, '2:logic': 12, '2:practice': 12, '3:discipline': 12 }, ['international', 'flexibility', 'growth']],
+    engineering: [{ '1:R': 24, '1:I': 20, '2:practice': 12, '2:numbers': 12 }, values],
+    finance: [{ '1:C': 24, '1:I': 20, '2:numbers': 12, '2:logic': 11 }, values],
+    business: [{ '1:E': 24, '1:C': 22, '2:organization': 12, '2:language': 12 }, values],
+    creative: [{ '1:A': 24, '1:E': 21, '2:creativity': 12, '2:language': 12 }, values],
+    education: [{ '1:S': 24, '1:A': 22, '2:language': 12, '2:organization': 12 }, values],
+    medicine: [{ '1:I': 23, '1:S': 23, '2:logic': 12, '2:organization': 12 }, values],
+    law: [{ '1:E': 23, '1:I': 23, '2:language': 12, '2:logic': 12 }, values],
+    agro: [{ '1:R': 24, '1:I': 22, '2:practice': 12, '2:logic': 12, '3:discipline': 12 }, ['stability', 'benefit', 'balance']],
+  };
+  const winners = new Set();
+  for (const [expected, [targets, top]] of Object.entries(profiles)) {
+    const r = computeResult(answersFor(targets), top);
+    assert.equal(r.topSectors[0], expected, `profile ${expected} → ${r.topSectors.join(',')}`);
+    winners.add(r.topSectors[0]);
+  }
+  assert.equal(winners.size, Object.keys(profiles).length);
+});
+
+test('IT and Agro (same types and abilities) are separated by chosen values', () => {
+  const targets = { '1:R': 22, '1:I': 22, '2:practice': 11, '2:logic': 11 };
+  const it = computeResult(answersFor(targets), ['international', 'flexibility', 'growth']);
+  const agro = computeResult(answersFor(targets), ['stability', 'benefit', 'income']);
+  assert.equal(it.topSectors[0], 'it');
+  assert.equal(agro.topSectors[0], 'agro');
+});
+
+test('random answer sets spread across many sectors; no sector dominates', () => {
+  // Детерминді псевдокездейсоқ генератор
+  let seed = 42;
+  const rand = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  const counts = {};
+  const N = 3000;
+  for (let n = 0; n < N; n++) {
+    const answers = {};
+    for (const q of QUESTIONS) answers[q.id] = 1 + Math.floor(rand() * 4);
+    const top = [...VALUE_ORDER].sort(() => rand() - 0.5).slice(0, 3);
+    const r = computeResult(answers, top);
+    if (r.status !== 'completed') continue;
+    counts[r.topSectors[0]] = (counts[r.topSectors[0]] || 0) + 1;
+  }
+  assert.equal(Object.keys(counts).length, SECTORS.length, `every sector can be #1: ${JSON.stringify(counts)}`);
+  for (const [k, v] of Object.entries(counts)) assert.ok(v / N < 0.2, `${k} is #1 in ${(100 * v / N).toFixed(1)}%`);
 });
