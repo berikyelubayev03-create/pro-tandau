@@ -61,6 +61,10 @@ const LOOK: ThemeSetArgs = {
 // Markdown that has to start a line keeps its line: the marker goes above it.
 const startsBlock = (text: string) => /^(#|```|~~~|[-*+] |\d+\. |>|\|)/.test(text)
 
+// Diagnostics: which surfaces drew a message row through this mod.
+const seen = new Set<string>()
+let themeLine = 'theme: not set yet'
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const unpainted = problems.find(line => line.startsWith("Desktop won't paint"))
@@ -69,6 +73,7 @@ export const register: Register = on => {
     }
     try {
       const set = await $.theme.set(LOOK)
+      themeLine = set.isDrawn ? 'theme: drawn' : `theme: not drawn (${set.reason})`
       if (set.isDrawn) {
         $.ui.toast('terminal-theme: тема қосылды')
       } else {
@@ -84,8 +89,11 @@ export const register: Register = on => {
 
   // "$ " before what the person typed.
   on('ui.render', { component: 'UserMessage' }, ($, e, next) => {
+    seen.add(e.surface)
     const { text, origin } = e.props
-    if (origin.kind !== 'composer' || text.startsWith('$ ')) {
+    // The person's own words: typed here, or sent from the app (bridge, SDK host).
+    const fromPerson = origin.kind === 'composer' || origin.kind === 'bridge' || origin.kind === 'sdk' || origin.kind === 'unclassified'
+    if (!fromPerson || text.startsWith('$ ')) {
       return next(e)
     }
     return next({ ...e, props: { ...e.props, text: `$ ${text}` } })
@@ -99,6 +107,14 @@ export const register: Register = on => {
     }
     const marked = startsBlock(text) ? `//\n\n${text}` : `// ${text}`
     return next({ ...e, props: { ...e.props, text: marked } })
+  })
+
+  on('prompt.submit', async ($, e, next) => {
+    const surfaces = await $.session.surfaces()
+    const line = `terminal-theme · surfaces: ${surfaces.join(', ') || 'none'} · rows via mod: ${[...seen].join(', ') || 'none'} · ${themeLine}`
+    $.ui.status(line)
+    $.ui.log(line)
+    return next(e)
   })
 
   // "> " drawn before the draft, green, never part of what is sent.
