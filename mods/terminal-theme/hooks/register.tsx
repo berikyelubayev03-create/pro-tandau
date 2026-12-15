@@ -69,8 +69,11 @@ export const register: Register = on => {
     }
     try {
       const set = await $.theme.set(LOOK)
-      if (!set.isDrawn) {
+      if (set.isDrawn) {
+        $.ui.toast('terminal-theme: тема қосылды')
+      } else {
         $.ui.log(set.reason)
+        $.ui.toast(`terminal-theme: тема салынбады: ${set.reason}`)
       }
     } catch (error) {
       $.ui.log(String(error))
